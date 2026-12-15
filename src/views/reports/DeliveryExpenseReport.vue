@@ -77,6 +77,7 @@
         bordered
         size="small"
         :scroll="{ x: 2800, y: 'calc(100vh - 380px)' }"
+        @change="handleColumnFilterChange"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'order_type'">
@@ -130,6 +131,22 @@
               formatMoney(record.total_expenses)
             }}</span>
           </template>
+        </template>
+
+        <template #customFilterDropdown="{ setSelectedKeys, selectedKeys, confirm, clearFilters, column }">
+          <div style="padding: 8px">
+            <a-input
+              :placeholder="`搜索${column.title}`"
+              :value="selectedKeys[0]"
+              style="width: 188px; margin-bottom: 8px; display: block"
+              @change="(e: any) => setSelectedKeys(e.target.value ? [e.target.value] : [])"
+              @pressEnter="confirm()"
+            />
+            <a-button type="primary" size="small" style="width: 90px; margin-right: 8px" @click="confirm()">
+              搜索
+            </a-button>
+            <a-button size="small" style="width: 90px" @click="clearFilters?.()">重置</a-button>
+          </div>
         </template>
 
         <template #summary v-if="reportData.length > 0">
@@ -215,6 +232,7 @@ import ColumnConfig from '@/components/ColumnConfig.vue'
 import type { DeliveryExpenseReportItem, DeliveryExpenseReportParams } from '@/types'
 import { formatDate } from '@/utils/date'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
+import { applyColumnFilters, captureColumnFilterState } from '@/utils/tableFilterState'
 import type { Dayjs } from 'dayjs'
 
 const loading = ref(false)
@@ -259,20 +277,47 @@ const columns = [
     fixed: 'left' as const,
   },
   {
+    title: '客户名称',
+    dataIndex: 'customer_name',
+    key: 'customer_name',
+    width: 140,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.customer_name || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
+  {
     title: '销售合同编号',
     dataIndex: 'contract_number',
     key: 'contract_number',
     width: 160,
   },
   {
-    title: '客户名称',
-    dataIndex: 'customer_name',
-    key: 'customer_name',
-    width: 140,
+    title: '商品编码',
+    dataIndex: 'product_code',
+    key: 'product_code',
+    width: 120,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.product_code || '').toLowerCase().includes(String(value).toLowerCase()),
   },
-  { title: '商品编码', dataIndex: 'product_code', key: 'product_code', width: 120 },
-  { title: '商品名称', dataIndex: 'product_name', key: 'product_name', width: 150 },
-  { title: '规格型号', dataIndex: 'specification', key: 'specification', width: 100 },
+  {
+    title: '商品名称',
+    dataIndex: 'product_name',
+    key: 'product_name',
+    width: 150,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.product_name || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
+  {
+    title: '规格型号',
+    dataIndex: 'specification',
+    key: 'specification',
+    width: 100,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.specification || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
   { title: '单位', dataIndex: 'unit', key: 'unit', width: 60, align: 'center' as const },
   { title: '出库数量', dataIndex: 'quantity', key: 'quantity', width: 90, align: 'right' as const },
   {
@@ -431,9 +476,16 @@ const filteredColumns = computed(() => {
   return result
 })
 
+// 当前表格列筛选状态（从表格 @change 的 filters 参数同步）
+const columnFilterState = reactive<Record<string, any>>({})
+const handleColumnFilterChange = (_pag: unknown, filters: Record<string, unknown>) => {
+  captureColumnFilterState(columnFilterState, filters)
+}
+
 // 汇总计算
+// 表头筛选只过滤显示行、合计需同口径过滤，故用 applyColumnFilters 先行过滤再求和
 const totals = computed(() => {
-  return reportData.value.reduce(
+  return applyColumnFilters(reportData.value, filteredColumns.value, columnFilterState).reduce(
     (acc, item) => {
       acc.quantity += parseFloat(item.quantity as any) || 0
       acc.total_price += item.total_price || 0
@@ -523,8 +575,8 @@ const handlePrint = () => {
 const exportColumns: ExportColumn[] = [
   { key: 'order_number', title: '出库单号' },
   { key: 'delivery_time', title: '出库时间' },
-  { key: 'contract_number', title: '销售合同编号' },
   { key: 'customer_name', title: '客户名称' },
+  { key: 'contract_number', title: '销售合同编号' },
   { key: 'product_code', title: '商品编码' },
   { key: 'product_name', title: '商品名称' },
   { key: 'specification', title: '规格型号' },

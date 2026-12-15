@@ -28,8 +28,8 @@
             <tr>
               <th v-if="isVisible('order_number')" rowspan="2">出库单号</th>
               <th v-if="isVisible('delivery_time')" rowspan="2">出库时间</th>
-              <th v-if="isVisible('contract_number')" rowspan="2">销售合同编号</th>
               <th v-if="isVisible('customer_name')" rowspan="2">客户名称</th>
+              <th v-if="isVisible('contract_number')" rowspan="2">销售合同编号</th>
               <th v-if="isVisible('product_code')" rowspan="2">商品编码</th>
               <th v-if="isVisible('product_name')" rowspan="2">商品名称</th>
               <th v-if="isVisible('specification')" rowspan="2">规格型号</th>
@@ -59,8 +59,8 @@
             <tr v-for="(item, index) in data" :key="index">
               <td v-if="isVisible('order_number')">{{ item.order_number }}</td>
               <td v-if="isVisible('delivery_time')">{{ formatDate(item.delivery_time) }}</td>
-              <td v-if="isVisible('contract_number')">{{ item.contract_number || '-' }}</td>
               <td v-if="isVisible('customer_name')">{{ item.customer_name || '-' }}</td>
+              <td v-if="isVisible('contract_number')">{{ item.contract_number || '-' }}</td>
               <td v-if="isVisible('product_code')">{{ item.product_code }}</td>
               <td v-if="isVisible('product_name')">{{ item.product_name }}</td>
               <td v-if="isVisible('specification')">{{ item.specification || '-' }}</td>
@@ -171,8 +171,8 @@
 const defaultVisibleColumns = [
   'order_number',
   'delivery_time',
-  'contract_number',
   'customer_name',
+  'contract_number',
   'product_code',
   'product_name',
   'specification',
@@ -253,8 +253,8 @@ const basicColCount = computed(() => {
   const basicKeys = [
     'order_number',
     'delivery_time',
-    'contract_number',
     'customer_name',
+    'contract_number',
     'product_code',
     'product_name',
     'specification',

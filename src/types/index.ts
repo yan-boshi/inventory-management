@@ -62,6 +62,8 @@ export interface CustomerQueryParams {
   pageSize?: number
   name?: string
   code?: string
+  taxNumber?: string
+  sortOrder?: 'asc' | 'desc'
 }
 
 export interface Supplier {
@@ -196,6 +198,7 @@ export interface WarehousingExpenseReportItem {
   warehousing_order_id: string
   order_number: string
   warehousing_time: string
+  supplier_name: string
   contract_number: string
   currency: string
   remarks: string
@@ -386,6 +389,7 @@ export interface CustomerOption {
   customer_id: string
   customer_name: string
   customer_code: string
+  currency?: string
 }
 
 export interface ProductOption {

@@ -776,6 +776,7 @@ const handleCustomerSearch = async (value: string) => {
       customer_id: c.customer_id || c.id,
       customer_name: c.customer_name || c.name,
       customer_code: c.customer_code || c.code,
+      currency: c.currency,
     }))
   } catch (error) {
     message.error(t.value.salesOrder.getCustomersFail)
@@ -788,6 +789,10 @@ const handleCustomerChange = (value: string) => {
   const customer = customerOptions.value.find(c => c.customer_name === value)
   if (customer) {
     form.customer_code = customer.customer_code
+    // 币种跟随客户管理中该客户代码配置的币种
+    if (customer.currency) {
+      form.currency = customer.currency
+    }
   }
 }
 
@@ -808,7 +813,6 @@ const handleProductSearch = async (value: string, index: number) => {
       model: p.model,
       description: p.description,
       unit: p.unit,
-      tax_included_price: p.tax_included_price,
     }))
   } catch (error) {
     message.error(t.value.salesOrder.getProductsFail)
@@ -825,9 +829,6 @@ const handleProductChange = (value: string, index: number) => {
     // form.sales_items[index].product_code = product.product_code || ''
     form.sales_items[index].description = product.description || ''
     form.sales_items[index].unit = product.unit || ''
-    if (product.tax_included_price) {
-      form.sales_items[index].tax_included_price = product.tax_included_price
-    }
     // 触发价格计算
     taxIncludedPriceRowTotal(index)
   }

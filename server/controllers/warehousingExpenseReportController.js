@@ -34,7 +34,7 @@ export const getWarehousingExpenseReport = async (req, res) => {
 
     // 查询入库单
     const [warehousingOrders] = await pool.query(
-      `SELECT wo.warehousing_order_id, wo.order_number, wo.contract_number,
+      `SELECT wo.warehousing_order_id, wo.order_number, wo.contract_number, wo.customer_name,
               wo.warehousing_items, wo.warehousing_time, wo.total_amount, wo.currency,
               wo.warehousing_person, wo.contact_phone, wo.remarks, wo.expenses
        FROM warehousing_orders wo
@@ -71,7 +71,7 @@ export const getWarehousingExpenseReport = async (req, res) => {
 
     // 查询入库退货单
     const [inboundReturnOrders] = await pool.query(
-      `SELECT iro.inbound_return_id, iro.order_number, iro.contract_number,
+      `SELECT iro.inbound_return_id, iro.order_number, iro.contract_number, iro.supplier_name,
               iro.return_items, iro.return_time, iro.total_amount, iro.currency,
               iro.return_person, iro.reason, iro.remarks
        FROM inbound_return_orders iro
@@ -89,7 +89,7 @@ export const getWarehousingExpenseReport = async (req, res) => {
     let purchaseOrderMap = {}
     if (contractNumbers.length > 0) {
       const [purchaseOrders] = await pool.query(
-        `SELECT contract_number, expenses FROM purchase_orders WHERE contract_number IN (?)`,
+        `SELECT contract_number, supplier_name, expenses FROM purchase_orders WHERE contract_number IN (?)`,
         [contractNumbers]
       )
       for (const po of purchaseOrders) {
@@ -168,6 +168,7 @@ export const getWarehousingExpenseReport = async (req, res) => {
           order_number: order.order_number,
           order_type: '入库',
           warehousing_time: order.warehousing_time,
+          supplier_name: (purchaseOrder && purchaseOrder.supplier_name) || order.customer_name || '',
           contract_number: order.contract_number || '',
           currency: order.currency || 'CNY',
           remarks: order.remarks || '',
@@ -253,6 +254,7 @@ export const getWarehousingExpenseReport = async (req, res) => {
           order_number: order.order_number,
           order_type: '入库退货',
           warehousing_time: order.return_time,
+          supplier_name: order.supplier_name || (purchaseOrder && purchaseOrder.supplier_name) || '',
           contract_number: order.contract_number || '',
           currency: order.currency || 'CNY',
           remarks: order.remarks || '',

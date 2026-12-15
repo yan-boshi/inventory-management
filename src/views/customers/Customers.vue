@@ -19,6 +19,14 @@
             />
           </a-form-item>
 
+          <a-form-item label="信用代码">
+            <a-input
+              v-model:value="searchParams.taxNumber"
+              placeholder="请输入信用代码"
+              allow-clear
+            />
+          </a-form-item>
+
           <a-form-item>
             <a-space>
               <a-button type="primary" @click="handleSearch"> <SearchOutlined /> 查询 </a-button>
@@ -43,6 +51,7 @@
         :pagination="false"
         rowKey="customer_id"
         :scroll="{ x: 2100, y: 'calc(100vh - 380px)' }"
+        @change="handleTableChange"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'customer_name'">
@@ -87,13 +96,15 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { PlusOutlined, SearchOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons-vue'
 import { customersApi } from '@/api/customers'
-import type { Customer, CustomerQueryParams } from '@/types'
+import { getAllCurrencies } from '@/api/currencies'
+import type { Customer, CustomerQueryParams, Currency } from '@/types'
 import CustomerForm from '@/components/CustomerForm.vue'
 import ColumnConfig from '@/components/ColumnConfig.vue'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
 import { formatDate } from '@/utils/date'
 
 const customers = ref<Customer[]>([])
+const currencyList = ref<Currency[]>([])
 const loading = ref(false)
 const formVisible = ref(false)
 const isEdit = ref(false)
@@ -104,12 +115,23 @@ const searchParams = reactive<CustomerQueryParams>({
   pageSize: 100,
   name: '',
   code: '',
+  taxNumber: '',
+  sortOrder: 'desc',
 })
 
 const pagination = reactive({
   current: 1,
   pageSize: 100,
   total: 0,
+})
+
+// 币种代码 -> 币种中文名称
+const currencyNameMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  currencyList.value.forEach(cur => {
+    map[cur.currency_code] = cur.currency_name
+  })
+  return map
 })
 
 // 使用 ref 使列配置可通过 ColumnConfig 组件更新
@@ -136,6 +158,10 @@ const allColumns = ref([
     dataIndex: 'customer_code',
     key: 'customer_code',
     width: 120,
+    // 服务端排序（跨页生效），默认降序
+    sorter: true,
+    defaultSortOrder: 'descend' as const,
+    sortDirections: ['descend', 'ascend'] as ('ascend' | 'descend')[],
   },
   {
     title: '信用代码',
@@ -173,6 +199,7 @@ const allColumns = ref([
     key: 'currency',
     width: 80,
     align: 'center',
+    customRender: ({ text }: { text: string }) => currencyNameMap.value[text] || text,
   },
   {
     title: '国家',
@@ -280,6 +307,15 @@ const loadCustomers = async () => {
   }
 }
 
+const loadCurrencies = async () => {
+  try {
+    const response = await getAllCurrencies({ page: 1, pageSize: 1000 })
+    currencyList.value = (response as any).data || []
+  } catch (error) {
+    console.error('加载币种列表失败:', error)
+  }
+}
+
 const handleSearch = () => {
   searchParams.page = 1
   loadCustomers()
@@ -288,7 +324,18 @@ const handleSearch = () => {
 const handleReset = () => {
   searchParams.name = ''
   searchParams.code = ''
+  searchParams.taxNumber = ''
   handleSearch()
+}
+
+// 客户代码列排序：服务端排序（跨页生效），默认降序
+const handleTableChange = (_pag: unknown, _filters: unknown, sorter: any) => {
+  if (!sorter || sorter.columnKey !== 'customer_code') return
+  const order = sorter.order === 'ascend' ? 'asc' : 'desc'
+  if (searchParams.sortOrder === order) return
+  searchParams.sortOrder = order
+  searchParams.page = 1
+  loadCustomers()
 }
 
 const handlePageChange = (page: number, pageSize: number) => {
@@ -346,7 +393,7 @@ const exportColumns: ExportColumn[] = [
   { key: 'contact', title: '联系人' },
   { key: 'contact_phone', title: '联系人电话' },
   { key: 'customer_email', title: '邮箱' },
-  { key: 'currency', title: '币种' },
+  { key: 'currency', title: '币种', formatter: (v) => currencyNameMap.value[v] || v },
   { key: 'country', title: '国家' },
   { key: 'region', title: '地区' },
   { key: 'register_address', title: '注册地址' },
@@ -365,6 +412,8 @@ const handleExport = async () => {
     const params: any = { page: 1, pageSize: 99999 }
     if (searchParams.name) params.name = searchParams.name
     if (searchParams.code) params.code = searchParams.code
+    if (searchParams.taxNumber) params.taxNumber = searchParams.taxNumber
+    params.sortOrder = searchParams.sortOrder
 
     const response = await customersApi.getAll(params)
     const data = response.data || []
@@ -381,6 +430,7 @@ const handleExport = async () => {
 
 onMounted(() => {
   loadCustomers()
+  loadCurrencies()
 })
 </script>
 

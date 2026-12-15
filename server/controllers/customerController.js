@@ -4,7 +4,7 @@ import { escapeLike } from '../utils/sql.js'
 
 export const getAllCustomers = async (req, res) => {
   try {
-    const { page = 1, pageSize = 10, name, code } = req.query
+    const { page = 1, pageSize = 10, name, code, taxNumber, sortOrder } = req.query
     const where = []
     const params = []
 
@@ -18,10 +18,16 @@ export const getAllCustomers = async (req, res) => {
       params.push(code)
     }
 
+    if (taxNumber) {
+      where.push('customer_tax_number LIKE ?')
+      params.push(`%${escapeLike(taxNumber)}%`)
+    }
+
     const whereClause = where.length > 0 ? where.join(' AND ') : ''
     const result = await Customer.paginate({
       where: whereClause,
-      orderBy: 'created_at DESC',
+      // 客户代码排序：默认降序，sortOrder=asc 时升序（两档白名单，无注入面）
+      orderBy: sortOrder === 'asc' ? 'customer_code ASC' : 'customer_code DESC',
       page,
       pageSize,
       params
@@ -71,7 +77,13 @@ export const createCustomer = async (req, res) => {
       contact,
       contact_phone,
       receiver,
+      receiver_phone,
       receiver_address,
+      zip_code,
+      express_account,
+      currency,
+      country,
+      region,
       remarks
     } = req.body
 
@@ -97,7 +109,13 @@ export const createCustomer = async (req, res) => {
       contact,
       contact_phone,
       receiver,
+      receiver_phone,
       receiver_address,
+      zip_code,
+      express_account,
+      currency,
+      country,
+      region,
       remarks,
       created_by: req.user?.username || null
     })
@@ -124,7 +142,13 @@ export const updateCustomer = async (req, res) => {
       contact,
       contact_phone,
       receiver,
+      receiver_phone,
       receiver_address,
+      zip_code,
+      express_account,
+      currency,
+      country,
+      region,
       remarks
     } = req.body
 
@@ -154,7 +178,13 @@ export const updateCustomer = async (req, res) => {
     if (contact !== undefined) updateData.contact = contact
     if (contact_phone !== undefined) updateData.contact_phone = contact_phone
     if (receiver !== undefined) updateData.receiver = receiver
+    if (receiver_phone !== undefined) updateData.receiver_phone = receiver_phone
     if (receiver_address !== undefined) updateData.receiver_address = receiver_address
+    if (zip_code !== undefined) updateData.zip_code = zip_code
+    if (express_account !== undefined) updateData.express_account = express_account
+    if (currency !== undefined) updateData.currency = currency
+    if (country !== undefined) updateData.country = country
+    if (region !== undefined) updateData.region = region
     if (remarks !== undefined) updateData.remarks = remarks
 
     const customer = await Customer.update(id, updateData)
@@ -190,7 +220,8 @@ export const getAllCustomersList = async (req, res) => {
       data: customers.map(c => ({
         customer_id: c.customer_id,
         customer_name: c.customer_name,
-        customer_code: c.customer_code
+        customer_code: c.customer_code,
+        currency: c.currency
       }))
     })
   } catch (error) {

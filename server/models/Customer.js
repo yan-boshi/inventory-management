@@ -21,7 +21,13 @@ class Customer extends BaseModel {
       contact: data.contact || null,
       contact_phone: data.contact_phone || null,
       receiver: data.receiver || null,
+      receiver_phone: data.receiver_phone || null,
       receiver_address: data.receiver_address || null,
+      zip_code: data.zip_code || null,
+      express_account: data.express_account || null,
+      currency: data.currency || null,
+      country: data.country || null,
+      region: data.region || null,
       remarks: data.remarks || null,
       created_by: data.created_by || null
     }

@@ -160,7 +160,6 @@
                 style="width: 100%"
                 @change="() => calculateTotal()"
                 class="invisible-input"
-                :disabled="!!selectedPurchaseOrderId"
               />
             </template>
             <template v-else-if="column.key === 'tax_included_price'">

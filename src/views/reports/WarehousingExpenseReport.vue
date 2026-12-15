@@ -139,6 +139,22 @@
           </template>
         </template>
 
+        <template #customFilterDropdown="{ setSelectedKeys, selectedKeys, confirm, clearFilters, column }">
+          <div style="padding: 8px">
+            <a-input
+              :placeholder="`搜索${column.title}`"
+              :value="selectedKeys[0]"
+              style="width: 188px; margin-bottom: 8px; display: block"
+              @change="(e: any) => setSelectedKeys(e.target.value ? [e.target.value] : [])"
+              @pressEnter="confirm()"
+            />
+            <a-button type="primary" size="small" style="width: 90px; margin-right: 8px" @click="confirm()">
+              搜索
+            </a-button>
+            <a-button size="small" style="width: 90px" @click="clearFilters?.()">重置</a-button>
+          </div>
+        </template>
+
         <template #summary v-if="reportData.length > 0">
           <a-table-summary>
             <a-table-summary-row>
@@ -215,7 +231,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import { SearchOutlined, ReloadOutlined, PrinterOutlined, DownloadOutlined } from '@ant-design/icons-vue'
 import { warehousingExpenseReportApi } from '@/api/warehousingExpenseReport'
@@ -246,21 +262,6 @@ const pagination = reactive({
   total: 0,
 })
 
-// 动态生成筛选选项的辅助函数
-const generateFilters = (dataKey: string) => {
-  return computed(() => {
-    const values = [...new Set(reportData.value.map((item: any) => item[dataKey]).filter(Boolean))]
-    return values.map(value => ({ text: String(value), value: String(value) }))
-  })
-}
-
-// 商品编码筛选选项
-const productCodeFilters = generateFilters('product_code')
-// 商品名称筛选选项
-const productNameFilters = generateFilters('product_name')
-// 规格型号筛选选项
-const modelFilters = generateFilters('model')
-
 const columns = [
   {
     title: '单据类型',
@@ -284,14 +285,47 @@ const columns = [
     fixed: 'left' as const,
   },
   {
+    title: '供应商',
+    dataIndex: 'supplier_name',
+    key: 'supplier_name',
+    width: 150,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.supplier_name || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
+  {
     title: '采购合同编号',
     dataIndex: 'contract_number',
     key: 'contract_number',
     width: 160,
   },
-  { title: '商品编码', dataIndex: 'product_code', key: 'product_code', width: 120, filters: productCodeFilters.value, onFilter: (value: string, record: any) => String(record.product_code) === value, filterMultiple: true },
-  { title: '商品名称', dataIndex: 'product_name', key: 'product_name', width: 150, filters: productNameFilters.value, onFilter: (value: string, record: any) => String(record.product_name) === value, filterMultiple: true },
-  { title: '规格型号', dataIndex: 'model', key: 'model', width: 100, filters: modelFilters.value, onFilter: (value: string, record: any) => String(record.model) === value, filterMultiple: true },
+  {
+    title: '商品编码',
+    dataIndex: 'product_code',
+    key: 'product_code',
+    width: 120,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.product_code || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
+  {
+    title: '商品名称',
+    dataIndex: 'product_name',
+    key: 'product_name',
+    width: 150,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.product_name || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
+  {
+    title: '规格型号',
+    dataIndex: 'model',
+    key: 'model',
+    width: 100,
+    customFilterDropdown: true,
+    onFilter: (value: string, record: any) =>
+      String(record.model || '').toLowerCase().includes(String(value).toLowerCase()),
+  },
   { title: '单位', dataIndex: 'unit', key: 'unit', width: 60, align: 'center' as const },
   { title: '入库数量', dataIndex: 'quantity', key: 'quantity', width: 90, align: 'right' as const },
   {
@@ -432,24 +466,6 @@ const allColumns = ref([
   })),
 ])
 
-// 当动态筛选数据变化时，更新 allColumns 中对应列的 filters
-watch(
-  [productCodeFilters, productNameFilters, modelFilters],
-  () => {
-    const cols = allColumns.value
-    const filterMap: Record<string, any> = {
-      product_code: productCodeFilters.value,
-      product_name: productNameFilters.value,
-      model: modelFilters.value,
-    }
-    cols.forEach((col: any) => {
-      if (col.dataIndex && filterMap[col.dataIndex]) {
-        col.filters = filterMap[col.dataIndex]
-      }
-    })
-  }
-)
-
 // 获取可见的列（带分组）
 const visibleColumns = computed(() => {
   return allColumns.value.filter(col => col.visible !== false)
@@ -583,6 +599,7 @@ const handlePrint = () => {
 const exportColumns: ExportColumn[] = [
   { key: 'order_number', title: '入库单号' },
   { key: 'warehousing_time', title: '入库时间' },
+  { key: 'supplier_name', title: '供应商' },
   { key: 'contract_number', title: '采购合同编号' },
   { key: 'product_code', title: '商品编码' },
   { key: 'product_name', title: '商品名称' },
