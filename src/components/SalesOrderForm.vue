@@ -82,7 +82,11 @@
           <div class="form-row">
             <div class="form-item">
               <label class="form-label">{{ t.salesOrder.currency }}</label>
-              <a-select v-model:value="form.currency" class="invisible-select customer-name-input">
+              <a-select
+                v-model:value="form.currency"
+                class="invisible-select customer-name-input"
+                @change="handleCurrencyChange"
+              >
                 <a-select-option v-for="cur in currencyList" :key="cur.currency_code" :value="cur.currency_code">
                   {{ cur.currency_name }}
                 </a-select-option>
@@ -467,6 +471,9 @@ import { businessCategoriesApi } from '@/api/businessCategories'
 import { useUserStore } from '@/stores/user'
 import { saveDraft, loadDraft, clearDraft, hasDraft, formatDraftTime } from '@/utils/draft'
 import { round4, formatMoney4 } from '@/utils/money'
+import { normalizeInvoiceDates } from '@/utils/date'
+import { getDefaultTaxRateByCurrency, applyCurrencyTaxChange } from '@/utils/currencyTax'
+import { resolveEntityCurrency } from '@/utils/currency'
 import { Modal } from 'ant-design-vue'
 import { getLocale, type Lang } from '@/locales'
 import type {
@@ -790,10 +797,19 @@ const handleCustomerChange = (value: string) => {
   if (customer) {
     form.customer_code = customer.customer_code
     // 币种跟随客户管理中该客户代码配置的币种
-    if (customer.currency) {
-      form.currency = customer.currency
-    }
+    const nextCurrency = resolveEntityCurrency(form.currency, customer.currency)
+    if (nextCurrency) handleCurrencyChange(nextCurrency)
   }
+}
+
+// 币种切换：人民币默认税率 13%，外币默认税率 0%
+const handleCurrencyChange = (value: string) => {
+  form.currency = value
+  applyCurrencyDefaultTaxRate(value)
+}
+
+const applyCurrencyDefaultTaxRate = (currency: string) => {
+  applyCurrencyTaxChange(form.sales_items, currency, taxIncludedPriceRowTotal)
 }
 
 // 搜索产品
@@ -880,7 +896,7 @@ const addNewItem = () => {
     unit: '',
     quantity: 1,
     outbound_quantity: 0,
-    tax_rate: 13,
+    tax_rate: getDefaultTaxRateByCurrency(form.currency),
     tax_included_price: 0,
     tax_excluded_price: 0,
     tax_included_amount: 0,
@@ -952,7 +968,7 @@ const handleSubmit = async () => {
     const formattedItems = form.sales_items.map((item: any) => ({
       ...item,
       delivery_date: formatDate(item.delivery_date),
-      invoice_date: formatDate(item.invoice_date),
+      invoice_date: normalizeInvoiceDates(item.invoice_date),
       settlement_date: formatDate(item.settlement_date),
     }))
 

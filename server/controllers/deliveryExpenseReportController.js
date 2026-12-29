@@ -58,8 +58,9 @@ export const getDeliveryExpenseReport = async (req, res) => {
     }
 
     if (orderNumber) {
-      returnConditions.push('oro.order_number LIKE ?')
-      returnParams.push(`%${escapeLike(orderNumber)}%`)
+      // 按原出库单号搜索时同时命中其退货单，避免退货后原单关联明细查不到
+      returnConditions.push('(oro.order_number LIKE ? OR oro.source_order_number LIKE ?)')
+      returnParams.push(`%${escapeLike(orderNumber)}%`, `%${escapeLike(orderNumber)}%`)
     }
 
     if (contractNumber) {

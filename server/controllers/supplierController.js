@@ -71,6 +71,9 @@ export const createSupplier = async (req, res) => {
       bank_code,
       contact,
       contact_phone,
+      currency,
+      country,
+      region,
       remarks
     } = req.body
 
@@ -95,6 +98,9 @@ export const createSupplier = async (req, res) => {
       bank_code,
       contact,
       contact_phone,
+      currency,
+      country,
+      region,
       remarks,
       created_by: req.user?.username || null
     })
@@ -120,6 +126,9 @@ export const updateSupplier = async (req, res) => {
       bank_code,
       contact,
       contact_phone,
+      currency,
+      country,
+      region,
       remarks
     } = req.body
 
@@ -148,6 +157,9 @@ export const updateSupplier = async (req, res) => {
     if (bank_code !== undefined) updateData.bank_code = bank_code
     if (contact !== undefined) updateData.contact = contact
     if (contact_phone !== undefined) updateData.contact_phone = contact_phone
+    if (currency !== undefined) updateData.currency = currency
+    if (country !== undefined) updateData.country = country
+    if (region !== undefined) updateData.region = region
     if (remarks !== undefined) updateData.remarks = remarks
 
     const supplier = await Supplier.update(id, updateData)
@@ -183,7 +195,8 @@ export const getAllSuppliersList = async (req, res) => {
       data: suppliers.map(s => ({
         supplier_id: s.supplier_id,
         supplier_name: s.supplier_name,
-        supplier_code: s.supplier_code
+        supplier_code: s.supplier_code,
+        currency: s.currency
       }))
     })
   } catch (error) {

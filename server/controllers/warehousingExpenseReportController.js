@@ -58,8 +58,9 @@ export const getWarehousingExpenseReport = async (req, res) => {
     }
 
     if (orderNumber) {
-      returnConditions.push('iro.order_number LIKE ?')
-      returnParams.push(`%${escapeLike(orderNumber)}%`)
+      // 按原入库单号搜索时同时命中其退货单，避免退货后原单关联明细查不到
+      returnConditions.push('(iro.order_number LIKE ? OR iro.source_order_number LIKE ?)')
+      returnParams.push(`%${escapeLike(orderNumber)}%`, `%${escapeLike(orderNumber)}%`)
     }
 
     if (contractNumber) {

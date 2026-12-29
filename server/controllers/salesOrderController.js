@@ -7,6 +7,7 @@ import { generateFromSalesOrder as generateOutboundPlan } from './outboundPlanCo
 import { handleDbError } from '../utils/errorHandler.js'
 import { escapeLike } from '../utils/sql.js'
 import { validateNonNegativeAmounts } from '../utils/amountValidation.js'
+import { updateSalesOrderPurchaseStatus } from '../utils/salesPurchaseStatus.js'
 
 // 销售明细中需要非负校验的金额字段
 const SALES_AMOUNT_FIELDS = ['tax_included_price', 'tax_excluded_price', 'tax_included_amount', 'tax_excluded_amount', 'tax_amount']
@@ -294,7 +295,12 @@ export const updateSalesOrder = async (req, res) => {
     if (exchange_rate !== undefined) updateData.exchange_rate = parseFloat(exchange_rate)
     if (entry_date !== undefined) updateData.entry_date = entry_date
     if (remarks !== undefined) updateData.remarks = remarks
-    if (status !== undefined) updateData.status = parseInt(status)
+    if (status !== undefined) {
+      if (![1, 2, 3].includes(parseInt(status))) {
+        return res.status(400).json({ success: false, message: '销售订单状态由出库明细自动计算，不能手动设为该值' })
+      }
+      updateData.status = parseInt(status)
+    }
     if (tax_included_amount !== undefined) updateData.tax_included_amount = parseFloat(tax_included_amount)
     if (expenses !== undefined) updateData.expenses = expenses
     if (sales_person !== undefined) updateData.sales_person = sales_person
@@ -322,6 +328,8 @@ export const updateSalesOrder = async (req, res) => {
       connection.release()
     }
 
+    // 订单数量/明细变化后，采购状态需要按最新的关联采购订单重新计算
+    await updateSalesOrderPurchaseStatus(id)
     res.json({ success: true, data: order })
   } catch (error) {
     const { statusCode, message } = handleDbError(error, '操作销售订单')

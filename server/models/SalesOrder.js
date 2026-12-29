@@ -3,6 +3,7 @@ import pool from '../config/database.js'
 import { generateUUID } from '../utils/uuid.js'
 import { round4 } from '../utils/round.js'
 import { nextSequence, localDateStr, localDateISO } from '../utils/sequence.js'
+import { deriveItemStatus } from '../utils/orderStatus.js'
 
 class SalesOrder extends BaseModel {
   constructor() {
@@ -114,10 +115,19 @@ class SalesOrder extends BaseModel {
       data.sales_items = this.normalizeJson(data.sales_items)
       try {
         const items = JSON.parse(data.sales_items)
-        taxIncludedAmount = items.reduce((sum, item) => {
+        // 编辑订单数量后，按明细最新数量与已出库数量重新推导行状态，避免状态停留在旧值
+        const normalizedItems = items.map(item => ({
+          ...item,
+          status: deriveItemStatus(item.quantity, item.outbound_quantity)
+        }))
+        data.sales_items = JSON.stringify(normalizedItems)
+        taxIncludedAmount = normalizedItems.reduce((sum, item) => {
           return sum + (parseFloat(item.tax_included_amount) || 0)
         }, 0)
         data.tax_included_amount = round4(taxIncludedAmount) || 0
+        if (data.status === undefined) {
+          data.status = this.deriveOrderStatus(normalizedItems)
+        }
       } catch (e) {
         console.error('Error parsing sales_items:', e)
       }
@@ -149,15 +159,12 @@ class SalesOrder extends BaseModel {
   /**
    * 计算销售订单的出库状态（读取已存储的商品行状态）
    * @param {string} orderId - 销售订单ID
-   * @returns {number} 状态值: 1=未出库, 2=已全部出库, 3=已部分出库, 4=退货
+   * @returns {number} 状态值: 1=未出库, 2=已全部出库, 3=已部分出库
    */
   async calculateStatus(orderId) {
     try {
       const order = await this.findById(orderId)
       if (!order) return 1
-
-      // 退货状态直接返回（兼容数据库中 string 和 number 两种类型）
-      if (String(order.status) === '4') return 4
 
       // 从 sales_items 中读取每个商品的已存储状态
       const salesItems = JSON.parse(order.sales_items || '[]')

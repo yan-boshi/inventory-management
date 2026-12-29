@@ -20,6 +20,9 @@ class Supplier extends BaseModel {
       bank_code: data.bank_code || null,
       contact: data.contact || null,
       contact_phone: data.contact_phone || null,
+      currency: data.currency || null,
+      country: data.country || null,
+      region: data.region || null,
       remarks: data.remarks || null,
       created_by: data.created_by || null
     }

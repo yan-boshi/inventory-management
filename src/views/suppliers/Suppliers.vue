@@ -85,13 +85,16 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { PlusOutlined, SearchOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons-vue'
 import { suppliersApi } from '@/api/suppliers'
-import type { Supplier, SupplierQueryParams } from '@/types'
+import { getAllCurrencies } from '@/api/currencies'
+import type { Supplier, SupplierQueryParams, Currency } from '@/types'
 import SupplierForm from '@/components/SupplierForm.vue'
 import ColumnConfig from '@/components/ColumnConfig.vue'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
 import { formatDate } from '@/utils/date'
+import { buildCurrencyNameMap, getCurrencyDisplayName } from '@/utils/currency'
 
 const suppliers = ref<Supplier[]>([])
+const currencyList = ref<Currency[]>([])
 const loading = ref(false)
 const formVisible = ref(false)
 const isEdit = ref(false)
@@ -108,6 +111,11 @@ const pagination = reactive({
   current: 1,
   pageSize: 100,
   total: 0,
+})
+
+// 币种代码 -> 币种中文名称
+const currencyNameMap = computed<Record<string, string>>(() => {
+  return buildCurrencyNameMap(currencyList.value)
 })
 
 // 使用 ref 使列配置可通过 ColumnConfig 组件更新
@@ -164,6 +172,14 @@ const allColumns = ref([
     dataIndex: 'supplier_email',
     key: 'supplier_email',
     width: 180,
+  },
+  {
+    title: '币种',
+    dataIndex: 'currency',
+    key: 'currency',
+    width: 80,
+    align: 'center',
+    customRender: ({ text }: { text: string }) => getCurrencyDisplayName(text, currencyNameMap.value),
   },
   {
     title: '注册地址',
@@ -246,6 +262,15 @@ const loadSuppliers = async () => {
   }
 }
 
+const loadCurrencies = async () => {
+  try {
+    const response = await getAllCurrencies({ page: 1, pageSize: 1000 })
+    currencyList.value = (response as any).data || []
+  } catch (error) {
+    console.error('加载币种列表失败:', error)
+  }
+}
+
 const handleSearch = () => {
   searchParams.page = 1
   loadSuppliers()
@@ -312,6 +337,7 @@ const exportColumns: ExportColumn[] = [
   { key: 'contact', title: '联系人' },
   { key: 'contact_phone', title: '联系人电话' },
   { key: 'supplier_email', title: '邮箱' },
+  { key: 'currency', title: '币种', formatter: (v) => getCurrencyDisplayName(v, currencyNameMap.value) },
   { key: 'register_address', title: '注册地址' },
   { key: 'bank_name', title: '开户银行' },
   { key: 'bank_account', title: '银行账号' },
@@ -342,6 +368,7 @@ const handleExport = async () => {
 
 onMounted(() => {
   loadSuppliers()
+  loadCurrencies()
 })
 </script>
 

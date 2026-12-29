@@ -922,21 +922,21 @@ export const getNewOrderNumber = async (req, res) => {
 
 export const getPurchaseOrdersForWarehousing = async (req, res) => {
   try {
-    // 获取状态为未入库或已部分入库的采购订单（基于存储的状态字段）
+    // 不能按 purchase_orders.status 字段筛选：该字段可能滞后于明细行状态，
+    // 会出现列表按明细显示“部分入库”、这里却因旧状态被漏选的情况。
+    // 与出库侧保持一致：取全部订单后按明细实际剩余可入库数量判断。
     const [orders] = await pool.query(
       `SELECT * FROM purchase_orders
-       WHERE status = '1' OR status = '3'
        ORDER BY created_at DESC`
     )
-    // 二次校验：排除实际已全部入库的订单（通过 inbound_quantity 判断）
     const filtered = orders.filter(order => {
       try {
         const items = JSON.parse(order.purchase_items || '[]')
         // 只要有任意商品的未入库数 > 0，则认为可选入库
-        return items.some(item => {
-          const required = item.quantity || 0
-          const inbound = item.inbound_quantity || 0
-          return inbound < required
+        return Array.isArray(items) && items.some(item => {
+          const required = Number(item.quantity) || 0
+          const inbound = Number(item.inbound_quantity) || 0
+          return required - inbound > 1e-6
         })
       } catch {
         return true

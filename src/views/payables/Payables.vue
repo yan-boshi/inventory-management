@@ -384,6 +384,12 @@ const columns = [
     width: 150,
   },
   {
+    title: '合同号',
+    dataIndex: 'contract_number',
+    key: 'contract_number',
+    width: 150,
+  },
+  {
     title: '应付金额',
     dataIndex: 'amount',
     key: 'amount',

@@ -1,6 +1,7 @@
 import OutboundReturnOrder from '../models/OutboundReturnOrder.js'
 import DeliveryOrder from '../models/DeliveryOrder.js'
 import SalesOrder from '../models/SalesOrder.js'
+import OutboundPlan from '../models/OutboundPlan.js'
 import Receivable from '../models/Receivable.js'
 import pool from '../config/database.js'
 import { round4 } from '../utils/round.js'
@@ -42,6 +43,63 @@ const calcReceivableStatus = (received, total) => {
   if (received <= 0) return 0
   if (received >= total - 0.00001) return 2
   return 1
+}
+
+// 退货联动出库计划：退货使“已出库”回退 → 计划待出库加回；撤销退货则反向扣回
+// 保持口径：计划待出库 = 销售数量 - 已出库数量（含退货回退后的净值）
+export async function syncOutboundPlanForReturn(sourceOrderId, items, direction, conn) {
+  if (!sourceOrderId || !Array.isArray(items) || items.length === 0) return
+  const deliveryOrder = await DeliveryOrder.findById(sourceOrderId, conn)
+  // 旧数据出库单没有 sales_order_id 时无法精确定位计划，跳过（不做合同级瞎猜）
+  if (!deliveryOrder || !deliveryOrder.sales_order_id) return
+
+  const plans = await OutboundPlan.findAll({
+    where: 'sales_order_id = ?',
+    params: [deliveryOrder.sales_order_id],
+    forUpdate: true
+  }, conn)
+  const plan = plans[0]
+  if (!plan) return
+
+  const planItems = parseReturnItems(plan.plan_items)
+  let dirty = false
+  for (const item of items) {
+    const code = item.product_code
+    let qty = parseFloat(item.quantity) || 0
+    if (!code || qty <= 0) continue
+    for (const row of planItems) {
+      if (qty <= 0) break
+      if (row.product_code !== code) continue
+      const cap = parseFloat(row.sales_quantity ?? row.quantity) || 0
+      const cur = parseFloat(row.quantity) || 0
+      if (direction > 0) {
+        // 退货：待出库加回，封顶销售数量
+        const add = Math.min(qty, Math.max(0, cap - cur))
+        if (add <= 0) continue
+        row.quantity = cur + add
+        qty -= add
+        dirty = true
+      } else {
+        // 撤销退货：待出库再扣，不扣破 0
+        const take = Math.min(qty, cur)
+        if (take <= 0) continue
+        row.quantity = cur - take
+        qty -= take
+        dirty = true
+      }
+    }
+  }
+
+  if (!dirty) return
+  for (const row of planItems) {
+    const cap = parseFloat(row.sales_quantity ?? row.quantity) || 0
+    const cur = parseFloat(row.quantity) || 0
+    row.outbound_status = cur <= 0 ? 'completed' : (cur < cap ? 'partial' : 'pending')
+  }
+  const status = planItems.every(r => r.outbound_status === 'completed')
+    ? 'completed'
+    : planItems.every(r => r.outbound_status === 'pending') ? 'pending' : 'partial'
+  await OutboundPlan.update(plan.outbound_plan_id, { plan_items: planItems, status }, conn)
 }
 
 // 累计退货校验：历史退货 + 本次 ≤ 原出库数量（编辑时 excludeId 排除自身）
@@ -361,6 +419,9 @@ export const createOutboundReturn = async (req, res) => {
       }
     }
 
+    // 退货联动出库计划待出库数量（已出库回退 → 待出库加回）
+    await syncOutboundPlanForReturn(source_order_id, parsedItems, 1, connection)
+
     // 按退货金额冲减应收账款（全退且未收款才删除，已收款的不减破实收金额）
     const returnAmount = calcReturnAmount(parsedItems, deliveryItems)
     await reduceReceivableForReturn(source_order_number || order.source_order_number, returnAmount, connection)
@@ -453,6 +514,12 @@ export const updateOutboundReturn = async (req, res) => {
         // 同一合同：差量同步（退货增加 → 订单出库减少）
         await syncQuantityDeltaToOrders(SalesOrder, SALES_ORDER_KEYS, newContractNumber, buildQuantityDeltaMap(oldItems, newItems, -1), undefined, connection)
       }
+    }
+
+    // 计划待出库联动：旧明细撤销、新明细重放（保持 待出库 = 销售数量 - 已出库 口径）
+    if (updateData.return_items !== undefined) {
+      await syncOutboundPlanForReturn(existing.source_order_id, oldItems, -1, connection)
+      await syncOutboundPlanForReturn(updateData.source_order_id || existing.source_order_id, newItems, 1, connection)
     }
 
     // 应收冲减差量同步：退货金额增加 → 应收减少；减少 → 恢复
@@ -587,6 +654,8 @@ export const deleteOutboundReturn = async (req, res) => {
       const sourceOrder = await DeliveryOrder.findById(existing.source_order_id, connection)
       if (sourceOrder) deliveryItems = parseReturnItems(sourceOrder.delivery_items)
     }
+    // 撤销退货联动出库计划待出库数量（退货被撤销 → 待出库扣回）
+    await syncOutboundPlanForReturn(existing.source_order_id, returnItems, -1, connection)
     await restoreReceivableForReturn(existing, calcReturnAmount(returnItems, deliveryItems), connection)
 
     await OutboundReturnOrder.delete(id, connection)

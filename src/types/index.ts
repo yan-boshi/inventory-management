@@ -118,6 +118,7 @@ export interface SupplierOption {
   supplier_id: string
   supplier_name: string
   supplier_code: string
+  currency?: string
 }
 
 export interface PaymentMethod {
@@ -343,7 +344,7 @@ export interface SalesOrder {
   payment_method: string
   sales_items: string
   sales_date: string
-  status: 1 | 2 | 3 | 4
+  status: 1 | 2 | 3
   tax_included_amount: number
   currency: string
   exchange_rate: number
@@ -513,7 +514,7 @@ export interface PurchaseOrder {
   currency: string
   exchange_rate: number
   entry_date?: string
-  status: 1 | 2 | 3 | 4
+  status: 1 | 2 | 3
   remarks?: string
   expenses?: string
   purchase_person?: string
@@ -1028,6 +1029,7 @@ export interface Receivable {
   customer_name?: string
   source_bill_type: 1 | 2  // 1=出库单, 2=销售退货单
   source_bill_id: string
+  contract_number?: string
   amount: number
   received_amount: number
   balance_amount: number
@@ -1065,6 +1067,7 @@ export interface Payable {
   supplier_name?: string
   source_bill_type: 1 | 2  // 1=入库单, 2=采购退货单
   source_bill_id: string
+  contract_number?: string
   amount: number
   received_amount: number
   balance_amount: number

@@ -284,7 +284,7 @@ import SalesOrderPrint from '@/components/SalesOrderPrint.vue'
 import PackingListForm from '@/components/PackingListForm.vue'
 import InvoiceForm from '@/components/InvoiceForm.vue'
 import ColumnConfig from '@/components/ColumnConfig.vue'
-import { formatDate } from '@/utils/date'
+import { formatDate, formatInvoiceDates } from '@/utils/date'
 import { applyColumnFilters, captureColumnFilterState } from '@/utils/tableFilterState'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
 import { getLocale, type Lang } from '@/locales'
@@ -693,7 +693,7 @@ const allColumns = ref([
     dataIndex: 'invoice_date',
     key: 'invoice_date',
     width: 120,
-    customRender: ({ text }: { text: string }) => formatDate(text),
+    customRender: ({ text }: { text: string }) => formatInvoiceDates(text),
     sorter: (a: any, b: any) => (a.invoice_date || '').localeCompare(b.invoice_date || ''),
   },
   {
@@ -1070,7 +1070,7 @@ const exportColumns: ExportColumn[] = [
   { key: 'currency', title: '币种' },
   { key: 'sales_person', title: '销售员' },
   { key: 'delivery_date', title: '交货日期', formatter: v => formatDate(v) },
-  { key: 'invoice_date', title: '开票日期', formatter: v => formatDate(v) },
+  { key: 'invoice_date', title: '开票日期', formatter: v => formatInvoiceDates(v) },
   { key: 'invoice_number', title: '发票号码' },
   { key: 'invoice_received', title: '收到发票' },
   { key: 'settlement_date', title: '结算日期', formatter: v => formatDate(v) },

@@ -1,5 +1,4 @@
 import PurchaseOrder from '../models/PurchaseOrder.js'
-import SalesOrder from '../models/SalesOrder.js'
 import PurchasePlan from '../models/PurchasePlan.js'
 import InboundPlan from '../models/InboundPlan.js'
 import pool from '../config/database.js'
@@ -13,9 +12,19 @@ import {
 } from '../utils/planRestore.js'
 import { escapeLike } from '../utils/sql.js'
 import { validateNonNegativeAmounts } from '../utils/amountValidation.js'
+import { updateSalesOrderPurchaseStatus } from '../utils/salesPurchaseStatus.js'
 
 // 采购明细中需要非负校验的金额字段
 const PURCHASE_AMOUNT_FIELDS = ['tax_included_price', 'tax_excluded_price', 'tax_included_amount', 'tax_excluded_amount', 'tax_amount']
+
+const parseJsonArray = (value) => {
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
 
 export const getAllPurchaseOrders = async (req, res) => {
   try {
@@ -304,6 +313,41 @@ export const updatePurchaseOrder = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Purchase items must be a non-empty array' })
       }
 
+      // 与销售订单编辑对称：修改后数量不得低于已入库数量，已经入库的商品行也不能直接删除
+      const oldInboundByProduct = new Map()
+      for (const item of parseJsonArray(existing.purchase_items)) {
+        if (!item.product_code) continue
+        oldInboundByProduct.set(
+          item.product_code,
+          (oldInboundByProduct.get(item.product_code) || 0) + (parseFloat(item.inbound_quantity) || 0)
+        )
+      }
+      const newQtyByProduct = new Map()
+      for (const item of purchase_items) {
+        if (!item.product_code) continue
+        newQtyByProduct.set(
+          item.product_code,
+          (newQtyByProduct.get(item.product_code) || 0) + (parseFloat(item.quantity) || 0)
+        )
+      }
+      for (const [code, newQty] of newQtyByProduct) {
+        const inbound = oldInboundByProduct.get(code) || 0
+        if (newQty < inbound - 1e-6) {
+          return res.status(400).json({
+            success: false,
+            message: `商品 ${code} 修改后的数量(${newQty})低于已入库数量(${inbound})，不能保存`
+          })
+        }
+      }
+      for (const [code, inbound] of oldInboundByProduct) {
+        if (inbound > 1e-6 && !newQtyByProduct.has(code)) {
+          return res.status(400).json({
+            success: false,
+            message: `商品 ${code} 已入库 ${inbound}，不能从采购明细中删除`
+          })
+        }
+      }
+
       // 校验采购明细金额/单价非负（缺省不管，传了就必须是有限非负数字）
       const amountError = validateNonNegativeAmounts(purchase_items, PURCHASE_AMOUNT_FIELDS)
       if (amountError) {
@@ -487,31 +531,6 @@ export const deletePurchaseOrder = async (req, res) => {
   }
 }
 
-export const updatePurchaseOrderStatus = async (req, res) => {
-  try {
-    const { id } = req.params
-    const { status } = req.body
-
-    if (!status || ![1, 2, 3].includes(parseInt(status))) {
-      return res.status(400).json({ success: false, message: 'Status must be 1 (not warehoused), 2 (fully warehoused), or 3 (partially warehoused)' })
-    }
-
-    const existing = await PurchaseOrder.findById(id)
-    if (!existing) {
-      return res.status(404).json({ success: false, message: 'Purchase order not found' })
-    }
-
-    const parsedStatus = parseInt(status)
-    const updateData = { status: parsedStatus }
-
-    const updated = await PurchaseOrder.update(id, updateData)
-    res.json({ success: true, data: updated })
-  } catch (error) {
-    const { statusCode, message } = handleDbError(error, '操作采购订单')
-    res.status(statusCode).json({ success: false, message })
-  }
-}
-
 export const getNewOrderNumber = async (req, res) => {
   try {
     const orderNumber = await PurchaseOrder.generateOrderNumber()
@@ -519,73 +538,5 @@ export const getNewOrderNumber = async (req, res) => {
   } catch (error) {
     const { statusCode, message } = handleDbError(error, '操作采购订单')
     res.status(statusCode).json({ success: false, message })
-  }
-}
-
-/**
- * 更新销售订单商品行的采购状态
- * 根据所有关联该销售订单的采购订单的商品数量汇总来判断：
- * - 采购数量 >= 销售数量 → 3（已采购）
- * - 0 < 采购数量 < 销售数量 → 2（部分采购）
- * - 采购数量 = 0 或无对应采购 → 1（未采购）
- * - 原本标记为 4（无需采购）的保持不变
- * @param {string} salesOrderId - 销售订单ID
- */
-async function updateSalesOrderPurchaseStatus(salesOrderId) {
-  try {
-    const salesOrder = await SalesOrder.findById(salesOrderId)
-    if (!salesOrder) return
-
-    const salesItems = JSON.parse(salesOrder.sales_items || '[]')
-    if (salesItems.length === 0) return
-
-    // 查询所有关联该销售订单的采购订单
-    const [purchaseOrders] = await pool.query(
-      `SELECT purchase_items FROM purchase_orders WHERE related_sales_order_id = ?`,
-      [salesOrderId]
-    )
-
-    // 按 product_code 汇总采购数量
-    const purchaseQuantityMap = {}
-    for (const po of purchaseOrders) {
-      const items = JSON.parse(po.purchase_items || '[]')
-      for (const item of items) {
-        const code = item.product_code
-        if (!code) continue
-        purchaseQuantityMap[code] = (purchaseQuantityMap[code] || 0) + (item.quantity || 0)
-      }
-    }
-
-    // 更新每个销售商品行的采购状态
-    let updated = false
-    const updatedItems = salesItems.map(item => {
-      // 无需采购的保持不变
-      if (item.purchase_status === 4) return item
-
-      const code = item.product_code
-      const purchasedQty = purchaseQuantityMap[code] || 0
-      const salesQty = item.quantity || 0
-
-      let newStatus = 1 // 未采购
-      if (salesQty > 0 && purchasedQty >= salesQty) {
-        newStatus = 3 // 已采购
-      } else if (purchasedQty > 0) {
-        newStatus = 2 // 部分采购
-      }
-
-      if (item.purchase_status !== newStatus) {
-        updated = true
-        return { ...item, purchase_status: newStatus }
-      }
-      return item
-    })
-
-    if (updated) {
-      await SalesOrder.update(salesOrderId, {
-        sales_items: JSON.stringify(updatedItems)
-      })
-    }
-  } catch (error) {
-    console.error('更新销售订单采购状态失败:', error)
   }
 }

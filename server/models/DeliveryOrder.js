@@ -93,16 +93,25 @@ class DeliveryOrder extends BaseModel {
   // 获取未出库的销售订单
   async getUndeliveredSalesOrders() {
     try {
-      // 查询状态为未出库或部分出库的销售订单
-      const query = `
-        SELECT sales_order_id, order_number, contract_number, customer_name,
-               sales_items, currency, tax_included_amount, remarks
-        FROM sales_orders
-        WHERE status = '1' OR status = '3'
-        ORDER BY created_at DESC
-      `
-      const [rows] = await pool.query(query)
-      return rows
+      // 不能依赖 sales_orders.status（可能滞后于明细），改为按明细剩余量判断
+      const [rows] = await pool.query(
+        `SELECT sales_order_id, order_number, contract_number, customer_name,
+                sales_items, currency, tax_included_amount, remarks, status
+         FROM sales_orders
+         ORDER BY created_at DESC`
+      )
+      return rows.filter(order => {
+        try {
+          const items = JSON.parse(order.sales_items || '[]')
+          return Array.isArray(items) && items.some(item => {
+            const required = Number(item.quantity) || 0
+            const outbound = Number(item.outbound_quantity) || 0
+            return required - outbound > 1e-6
+          })
+        } catch {
+          return true
+        }
+      })
     } catch (error) {
       console.error('获取未出库销售订单失败:', error)
       throw error

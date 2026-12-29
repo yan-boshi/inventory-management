@@ -3,6 +3,7 @@ import pool from '../config/database.js'
 import { generateUUID } from '../utils/uuid.js'
 import { round4 } from '../utils/round.js'
 import { nextSequence, localDateStr } from '../utils/sequence.js'
+import { deriveItemStatus } from '../utils/orderStatus.js'
 
 class PurchaseOrder extends BaseModel {
   constructor() {
@@ -45,10 +46,6 @@ class PurchaseOrder extends BaseModel {
     return round4((amount / (1 + rate)) * rate)
   }
 
-  async updateStatus(id, status) {
-    return await this.update(id, { status })
-  }
-
   async update(id, data, conn) {
     if (data.expenses !== undefined) {
       data.expenses = data.expenses ? JSON.stringify(data.expenses) : null
@@ -71,6 +68,8 @@ class PurchaseOrder extends BaseModel {
 
         return {
           ...item,
+          // 编辑订单数量后，按明细最新数量与已入库数量重新推导行状态
+          status: deriveItemStatus(item.quantity, item.inbound_quantity),
           tax_excluded_price: taxExcludedPrice,
           tax_included_amount: taxIncludedAmount,
           tax_excluded_amount: taxExcludedAmount,
@@ -79,6 +78,9 @@ class PurchaseOrder extends BaseModel {
         }
       })
       data.purchase_items = JSON.stringify(calculatedItems)
+      if (data.status === undefined) {
+        data.status = this.deriveOrderStatus(calculatedItems)
+      }
     }
 
     return super.update(id, data, conn)
@@ -156,15 +158,12 @@ class PurchaseOrder extends BaseModel {
   /**
    * 计算采购订单的入库状态（读取已存储的商品行状态）
    * @param {string} orderId - 采购订单ID
-   * @returns {number} 状态值: 1=未入库, 2=已全部入库, 3=已部分入库, 4=退货
+   * @returns {number} 状态值: 1=未入库, 2=已全部入库, 3=已部分入库
    */
   async calculateStatus(orderId) {
     try {
       const order = await this.findById(orderId)
       if (!order) return 1
-
-      // 退货状态直接返回
-      if (String(order.status) === '4') return 4
 
       // 从 purchase_items 中读取每个商品的已存储状态
       const purchaseItems = JSON.parse(order.purchase_items || '[]')

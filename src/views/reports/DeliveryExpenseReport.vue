@@ -223,7 +223,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onActivated } from 'vue'
 import { message } from 'ant-design-vue'
 import { SearchOutlined, ReloadOutlined, PrinterOutlined, DownloadOutlined } from '@ant-design/icons-vue'
 import { deliveryExpenseReportApi } from '@/api/deliveryExpenseReport'
@@ -233,6 +233,7 @@ import type { DeliveryExpenseReportItem, DeliveryExpenseReportParams } from '@/t
 import { formatDate } from '@/utils/date'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
 import { applyColumnFilters, captureColumnFilterState } from '@/utils/tableFilterState'
+import { createActivatedRefresh } from '@/utils/activatedRefresh'
 import type { Dayjs } from 'dayjs'
 
 const loading = ref(false)
@@ -617,6 +618,9 @@ const handleExport = () => {
 onMounted(() => {
   fetchReport()
 })
+
+// keep-alive 页面重新激活时刷新，避免在其他页签新增/退货后明细表数据过期
+onActivated(createActivatedRefresh(fetchReport))
 </script>
 
 <style scoped>

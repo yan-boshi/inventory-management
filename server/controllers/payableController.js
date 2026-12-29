@@ -2,6 +2,7 @@ import Payable from '../models/Payable.js'
 import pool from '../config/database.js'
 import { handleDbError } from '../utils/errorHandler.js'
 import { escapeLike } from '../utils/sql.js'
+import { attachPayableContractNumbers } from '../utils/accountContractNumber.js'
 
 export const getAllPayables = async (req, res) => {
   try {
@@ -98,9 +99,10 @@ export const getAllPayables = async (req, res) => {
       params
     })
 
+    const data = await attachPayableContractNumbers(result.data)
     res.json({
       success: true,
-      data: result.data,
+      data,
       pagination: {
         total: result.total,
         page: result.page,
@@ -121,7 +123,8 @@ export const getPayableById = async (req, res) => {
     if (!payable) {
       return res.status(404).json({ success: false, message: '应付账款不存在' })
     }
-    res.json({ success: true, data: payable })
+    const [data] = await attachPayableContractNumbers([payable])
+    res.json({ success: true, data })
   } catch (error) {
     const { statusCode, message } = handleDbError(error, '操作应付账款')
     res.status(statusCode).json({ success: false, message })

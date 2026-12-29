@@ -102,6 +102,7 @@ import CustomerForm from '@/components/CustomerForm.vue'
 import ColumnConfig from '@/components/ColumnConfig.vue'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
 import { formatDate } from '@/utils/date'
+import { buildCurrencyNameMap, getCurrencyDisplayName } from '@/utils/currency'
 
 const customers = ref<Customer[]>([])
 const currencyList = ref<Currency[]>([])
@@ -127,11 +128,7 @@ const pagination = reactive({
 
 // 币种代码 -> 币种中文名称
 const currencyNameMap = computed<Record<string, string>>(() => {
-  const map: Record<string, string> = {}
-  currencyList.value.forEach(cur => {
-    map[cur.currency_code] = cur.currency_name
-  })
-  return map
+  return buildCurrencyNameMap(currencyList.value)
 })
 
 // 使用 ref 使列配置可通过 ColumnConfig 组件更新
@@ -199,7 +196,7 @@ const allColumns = ref([
     key: 'currency',
     width: 80,
     align: 'center',
-    customRender: ({ text }: { text: string }) => currencyNameMap.value[text] || text,
+    customRender: ({ text }: { text: string }) => getCurrencyDisplayName(text, currencyNameMap.value),
   },
   {
     title: '国家',
@@ -393,7 +390,7 @@ const exportColumns: ExportColumn[] = [
   { key: 'contact', title: '联系人' },
   { key: 'contact_phone', title: '联系人电话' },
   { key: 'customer_email', title: '邮箱' },
-  { key: 'currency', title: '币种', formatter: (v) => currencyNameMap.value[v] || v },
+  { key: 'currency', title: '币种', formatter: (v) => getCurrencyDisplayName(v, currencyNameMap.value) },
   { key: 'country', title: '国家' },
   { key: 'region', title: '地区' },
   { key: 'register_address', title: '注册地址' },

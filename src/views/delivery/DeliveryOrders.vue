@@ -220,7 +220,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onActivated, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { PlusOutlined, SearchOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons-vue'
 import { deliveryOrdersApi } from '@/api/deliveryOrders'
@@ -233,6 +233,7 @@ import DeleteWithRestoreModal from '@/components/DeleteWithRestoreModal.vue'
 import ColumnConfig from '@/components/ColumnConfig.vue'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { exportToExcel, type ExportColumn } from '@/utils/exportExcel'
+import { createActivatedRefresh } from '@/utils/activatedRefresh'
 import dayjs from 'dayjs'
 import { formatMoney4 } from '@/utils/money'
 import { applyColumnFilters, captureColumnFilterState } from '@/utils/tableFilterState'
@@ -729,6 +730,9 @@ const handleExport = async () => {
 onMounted(() => {
   loadOrders()
 })
+
+// keep-alive 页面重新激活时刷新，避免在其他页签退货/新增后本页数据过期
+onActivated(createActivatedRefresh(loadOrders))
 </script>
 
 <style scoped lang="scss">

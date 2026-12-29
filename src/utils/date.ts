@@ -60,6 +60,35 @@ export const formatDateTime = (date: string | Date | null | undefined): string =
   return d.format('YYYY-MM-DD HH:mm')
 }
 
+const INVOICE_DATE_SEPARATOR = /[、,，;；]/
+
+const splitInvoiceDates = (value: string | null | undefined): string[] => {
+  if (!value) return []
+  return String(value)
+    .split(INVOICE_DATE_SEPARATOR)
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
+// 销售订单明细的开票日期可能由多条对账单开票记录汇总而来，逐项格式化展示
+export const formatInvoiceDates = (value: string | null | undefined): string => {
+  const dates = splitInvoiceDates(value)
+  if (dates.length === 0) return '-'
+  const formatted = dates
+    .map(date => formatDate(date))
+    .filter(date => date && date !== '-')
+  return formatted.length > 0 ? formatted.join('、') : '-'
+}
+
+// 编辑保存销售订单时保留/规范化多条开票日期，避免被单日期格式化截断
+export const normalizeInvoiceDates = (value: string | null | undefined): string => {
+  const dates = splitInvoiceDates(value)
+  return dates
+    .map(date => formatDate(date))
+    .filter(date => date && date !== '-')
+    .join('、')
+}
+
 /**
  * 格式化日期时间为 YYYY-MM-DD HH:mm:ss 格式
  */

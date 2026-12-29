@@ -203,7 +203,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
-import { message, Modal } from 'ant-design-vue'
+import { message } from 'ant-design-vue'
 import {
   PlusOutlined,
   SearchOutlined,
@@ -772,29 +772,6 @@ const handleDeleteConfirm = async () => {
   } catch (error: any) {
     message.error(error?.message || '删除失败')
   }
-}
-
-const handleStatusChange = (order: PurchaseOrder, status: string) => {
-  Modal.confirm({
-    title: '确认更新状态',
-    content: `确定要将采购订单 ${order.order_number} 的状态更新为 ${getStatusText(
-      parseInt(status)
-    )}吗？`,
-    okText: '确认',
-    cancelText: '取消',
-    onOk: async () => {
-      try {
-        await purchaseOrdersApi.updateStatus(
-          order.purchase_order_id,
-          parseInt(status) as 1 | 2 | 3 | 4
-        )
-        message.success('状态更新成功')
-        loadOrders()
-      } catch (error) {
-        message.error('状态更新失败')
-      }
-    },
-  })
 }
 
 const getParsedPurchaseItems = (order: PurchaseOrder) => {

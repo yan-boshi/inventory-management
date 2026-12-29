@@ -498,6 +498,8 @@ import { businessCategoriesApi } from '@/api/businessCategories'
 import { useUserStore } from '@/stores/user'
 import { saveDraft, loadDraft, clearDraft, hasDraft, formatDraftTime } from '@/utils/draft'
 import { round4, formatMoney4 } from '@/utils/money'
+import { getDefaultTaxRateByCurrency, applyCurrencyTaxChange } from '@/utils/currencyTax'
+import { resolveEntityCurrency } from '@/utils/currency'
 import { Modal } from 'ant-design-vue'
 import { getLocale, type Lang } from '@/locales'
 import type {
@@ -762,6 +764,7 @@ const handleSupplierSearch = async (value: string) => {
       supplier_id: s.supplier_id || s.id,
       supplier_name: s.supplier_name || s.name,
       supplier_code: s.supplier_code || s.code,
+      currency: s.currency,
     }))
   } catch (error) {
     message.error(t.value.purchaseOrder.getSuppliersFail)
@@ -773,6 +776,9 @@ const handleSupplierChange = (value: string) => {
   const supplier = supplierOptions.value.find(s => s.supplier_name === value)
   if (supplier) {
     form.supplier_code = supplier.supplier_code
+    // 币种跟随供应商管理中该供应商配置的币种
+    const nextCurrency = resolveEntityCurrency(form.currency, supplier.currency)
+    if (nextCurrency) handleCurrencyChange(nextCurrency)
   }
 }
 
@@ -855,7 +861,7 @@ const handleSalesOrderChange = (value: string | undefined) => {
       unit: item.unit || '',
       quantity: item.quantity || 1,
       inbound_quantity: 0,
-      tax_rate: item.tax_rate ?? 13,
+      tax_rate: item.tax_rate ?? getDefaultTaxRateByCurrency(form.currency),
       tax_included_price: item.tax_included_price || 0,
       tax_excluded_price: 0,
       tax_included_amount: 0,
@@ -920,7 +926,7 @@ const addNewItem = () => {
     unit: '',
     quantity: 1,
     inbound_quantity: 0,
-    tax_rate: 13,
+    tax_rate: getDefaultTaxRateByCurrency(form.currency),
     tax_included_price: 0,
     tax_excluded_price: 0,
     tax_included_amount: 0,
@@ -1029,7 +1035,14 @@ const handleCancel = () => {
 }
 
 const handleCurrencyChange = (value: string) => {
+  form.currency = value
   fetchCurrentRate(value)
+  applyCurrencyDefaultTaxRate(value)
+}
+
+// 币种切换：人民币默认税率 13%，外币默认税率 0%
+const applyCurrencyDefaultTaxRate = (currency: string) => {
+  applyCurrencyTaxChange(form.purchase_items, currency, calculateRowTotal)
 }
 
 // 监听单据日期变化，重新获取汇率（跨月时只匹配当月的汇率）

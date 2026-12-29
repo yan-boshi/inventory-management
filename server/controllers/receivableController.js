@@ -2,6 +2,7 @@ import Receivable from '../models/Receivable.js'
 import pool from '../config/database.js'
 import { handleDbError } from '../utils/errorHandler.js'
 import { escapeLike } from '../utils/sql.js'
+import { attachReceivableContractNumbers } from '../utils/accountContractNumber.js'
 
 export const getAllReceivables = async (req, res) => {
   try {
@@ -98,9 +99,10 @@ export const getAllReceivables = async (req, res) => {
       params
     })
 
+    const data = await attachReceivableContractNumbers(result.data)
     res.json({
       success: true,
-      data: result.data,
+      data,
       pagination: {
         total: result.total,
         page: result.page,
@@ -121,7 +123,8 @@ export const getReceivableById = async (req, res) => {
     if (!receivable) {
       return res.status(404).json({ success: false, message: '应收账款不存在' })
     }
-    res.json({ success: true, data: receivable })
+    const [data] = await attachReceivableContractNumbers([receivable])
+    res.json({ success: true, data })
   } catch (error) {
     const { statusCode, message } = handleDbError(error, '操作应收账款')
     res.status(statusCode).json({ success: false, message })

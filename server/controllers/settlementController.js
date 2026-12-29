@@ -9,6 +9,10 @@ import { generateUUID } from '../utils/uuid.js'
 import { round4 } from '../utils/round.js'
 import { escapeLike } from '../utils/sql.js'
 import { validateNonNegativeFields, validateNonNegativeAmounts } from '../utils/amountValidation.js'
+import {
+  getStatementSalesOrderIds,
+  syncSalesOrderInvoices
+} from '../utils/salesInvoiceSync.js'
 
 // 对账单明细中需要非负校验的金额字段
 const SETTLEMENT_ITEM_AMOUNT_FIELDS = ['amount', 'amount_with_tax']
@@ -346,6 +350,15 @@ export const createSettlement = async (req, res) => {
       }
     }
 
+    // 所有开票记录同步到对应对账销售订单的明细行
+    const hasInvoiceInfo = (Array.isArray(invoice_records) && invoice_records.some(
+      record => record && (record.invoice_date || record.invoice_number)
+    )) || Boolean(invoice_date || invoice_number)
+    if (hasInvoiceInfo) {
+      const salesOrderIds = await getStatementSalesOrderIds(statementId, connection)
+      await syncSalesOrderInvoices(connection, salesOrderIds)
+    }
+
     await connection.commit()
 
     const statement = await SettlementStatement.findById(statementId)
@@ -389,6 +402,16 @@ export const updateSettlement = async (req, res) => {
       await connection.rollback()
       return res.status(404).json({ success: false, message: '对账单不存在' })
     }
+
+    // 明细、类型或开票信息变化会影响销售订单开票字段，需要记录变更前关联的销售订单
+    const needSyncInvoiceToSalesOrder = invoice_records !== undefined
+      || items !== undefined
+      || type !== undefined
+      || invoice_date !== undefined
+      || invoice_number !== undefined
+    const oldSalesOrderIds = needSyncInvoiceToSalesOrder
+      ? await getStatementSalesOrderIds(id, connection)
+      : new Set()
 
     // 更新对账单
     const updateData = {}
@@ -498,6 +521,12 @@ export const updateSettlement = async (req, res) => {
       }
     }
 
+    if (needSyncInvoiceToSalesOrder) {
+      const newSalesOrderIds = await getStatementSalesOrderIds(id, connection)
+      const affected = new Set([...oldSalesOrderIds, ...newSalesOrderIds])
+      await syncSalesOrderInvoices(connection, affected)
+    }
+
     await connection.commit()
     res.json({ success: true, data: statement })
   } catch (error) {
@@ -523,6 +552,9 @@ export const deleteSettlement = async (req, res) => {
       return res.status(404).json({ success: false, message: '对账单不存在' })
     }
 
+    // 删除对账单后重新计算原关联销售订单的开票字段（仅为空时清空）
+    const affectedSalesOrderIds = await getStatementSalesOrderIds(id, connection)
+
     // 删除前还原写到应收/应付上的手续费与开票状态（明细/开票记录由外键级联删除）
     const items = await SettlementStatementItem.findByStatementId(id, connection)
     for (const item of items) {
@@ -535,6 +567,8 @@ export const deleteSettlement = async (req, res) => {
     }
 
     await SettlementStatement.delete(id, connection)
+
+    await syncSalesOrderInvoices(connection, affectedSalesOrderIds)
 
     await connection.commit()
     res.json({ success: true, message: '对账单删除成功' })

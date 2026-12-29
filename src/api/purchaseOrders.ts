@@ -25,10 +25,6 @@ export const purchaseOrdersApi = {
     return instance.delete(`${API_BASE_URL}/${id}`)
   },
 
-  updateStatus: async (id: string, status: 1 | 2 | 3 | 4) => {
-    return instance.put<PurchaseOrder>(`${API_BASE_URL}/${id}/status`, { status })
-  },
-
   getNewOrderNumber: async () => {
     const response = await instance.get<{ success: boolean; data: { order_number: string } }>(`${API_BASE_URL}/new-order-number`)
     return response.data
